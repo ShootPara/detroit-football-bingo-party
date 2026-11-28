@@ -11,7 +11,7 @@ import os
 import shutil
 
 from .catalog import Event
-from .engine import build_pack, validate_pack
+from .engine import validate_pack
 from .schedule import load_schedule, utc_text
 
 
@@ -84,23 +84,28 @@ def game_pack(config, game, now, *, create):
     city_settings = {"allowed_cities": config.allowed_cities} if config.allowed_cities else {}
     path = config.state / "games" / f"{cache_key(game)}.json"
     record = read_json(path)
+    if record:
+        pack = record.get("pack", record)
+        # A raw house preview may predate the line-backed release. Only an
+        # acknowledged older edition may be carried forward for publication.
+        unpublished_preview = create and "cards" in record
+        synthetic_live = (config.desktop_source or config.publish_url) and any(
+            event.get("source") == "synthetic" for event in record.get("marketEvents", ())
+        )
+        if unpublished_preview or synthetic_live or pack["matchup"] != game.matchup:
+            record = None
     if record is None:
         if not create:
             return None
-        if config.desktop_source:
-            from .market_source import build_market_record
+        from .market_source import build_market_record
 
-            record = build_market_record(config, game, now, city_settings)
-            if record is None:
-                return None
-            atomic_write(path, json_bytes(record))
-            return record["pack"]
-        pack = build_pack(game, now, city=config.city, preset_version=config.preset_version, **config.weights, **city_settings)
-        validate_pack(pack, game=game, city=config.city, **city_settings)
-        atomic_write(path, json_bytes(pack))
+        record = build_market_record(config, game, now, city_settings)
+        if record is None:
+            return None
+        atomic_write(path, json_bytes(record))
         delay = int((now - game.due).total_seconds())
-        LOG.info("game=%s due=%s source=house result=validated delay_seconds=%s", game.key, utc_text(game.due), delay)
-        return pack
+        LOG.info("game=%s due=%s result=validated delay_seconds=%s", game.key, utc_text(game.due), delay)
+        return record["pack"]
     pack = record.get("pack", record)
     events = [Event(**event) for event in record["marketEvents"]] if "marketEvents" in record else None
     if pack["id"] != game.id:
@@ -144,6 +149,13 @@ def make_plan(config, games, now, previous, *, allow_new=True, visible_since=Non
     live = None
     next_due = None
     current_game = known.get(current_id)
+    if current_game:
+        # Preserve an acknowledged legacy pack across withdrawal and reissue
+        # after a kickoff change. Historical packs are always opened read-only.
+        path = config.state / "games" / f"{cache_key(current_game)}.json"
+        saved = read_json(path)
+        if saved and "cards" in saved:
+            atomic_write(path, json_bytes({"pack": saved, "publishedLegacy": True}))
     if current_game and current_game.status in {"scheduled", "in_progress"} and current_game.kickoff <= now:
         prior_pack = game_pack(config, current_game, now, create=False)
         same_kickoff = previous_current["kickoffUtc"] == utc_text(current_game.kickoff)
@@ -219,13 +231,18 @@ def stage(config, manifest, packs, previous_path, *, upcoming=None, rebuild=Fals
             style_key = json_bytes({"style": style, "timezone": config.timezone})
             cached_pdf = cache / f"{sha256(payload + style_key).hexdigest()}.pdf"
             if rebuild or not cached_pdf.exists():
-                render_pdf(pack, pdf_path, timezone=config.timezone, style=config.style)
+                try:
+                    render_pdf(pack, pdf_path, timezone=config.timezone, style=config.style)
+                except Exception:
+                    LOG.error("game=%s outcome=render_failure retry=next_reconciliation", id_)
+                    raise
                 atomic_write(cached_pdf, pdf_path.read_bytes())
             else:
                 shutil.copyfile(cached_pdf, pdf_path)
         atomic_write(candidate / "api" / "v1" / "index.json", json_bytes(manifest))
         prepare_site(candidate, repository_url=config.repository_url, manifest=manifest,
-                     timezone=config.timezone, base_path=config.base_path, style=config.style, upcoming=upcoming, market_based=config.desktop_source is not None)
+                     timezone=config.timezone, base_path=config.base_path, style=config.style, upcoming=upcoming,
+                     market_based=config.line_fixture is None)
         hashes = file_hashes(candidate)
         revision = revision_for(hashes)
         destination = output / revision

@@ -1,8 +1,38 @@
 {
-  "eventIds": [
-    "d01", "d02", "d03", "d04", "d05", "d06", "d07",
-    "d08", "d09", "d10", "d11", "d12", "d13", "d14",
-    "d15", "d16", "d17", "d18", "d19", "d20", "e01",
-    "e02", "e03", "e04", "e05", "e06", "e07", "e08"
-  ]
+  "games": [{
+    "key": "fixture-opener",
+    "away": "Chicago",
+    "home": "Detroit",
+    "kickoffUtc": "2030-09-08T17:00:00Z",
+    "lines": [
+      {"family": "player:Mira Bell", "name": "Mira Bell", "stat": "receiving_receptions", "threshold": 5.5, "odds": -110, "is_main": true, "period": "game", "side": "over"},
+      {"family": "player:Mira Bell", "name": "Mira Bell", "stat": "receiving_yards", "threshold": 46.5, "odds": -110, "is_main": true, "period": "game", "side": "over"},
+      {"family": "player:Mira Bell", "name": "Mira Bell", "stat": "receiving_targets", "threshold": 7.5, "odds": -110, "is_main": true, "period": "game", "side": "over"},
+      {"family": "player:Jules Reed", "name": "Jules Reed", "stat": "receiving_receptions", "threshold": 5.5, "odds": -110, "is_main": true, "period": "game", "side": "over"},
+      {"family": "player:Jules Reed", "name": "Jules Reed", "stat": "receiving_yards", "threshold": 46.5, "odds": -110, "is_main": true, "period": "game", "side": "over"},
+      {"family": "player:Jules Reed", "name": "Jules Reed", "stat": "receiving_targets", "threshold": 7.5, "odds": -110, "is_main": true, "period": "game", "side": "over"},
+      {"family": "player:Robin Vale", "name": "Robin Vale", "stat": "receiving_receptions", "threshold": 5.5, "odds": -110, "is_main": true, "period": "game", "side": "over"},
+      {"family": "player:Robin Vale", "name": "Robin Vale", "stat": "receiving_yards", "threshold": 46.5, "odds": -110, "is_main": true, "period": "game", "side": "over"},
+      {"family": "player:Robin Vale", "name": "Robin Vale", "stat": "receiving_targets", "threshold": 7.5, "odds": -110, "is_main": true, "period": "game", "side": "over"},
+      {"family": "player:Tess Lane", "name": "Tess Lane", "stat": "receiving_receptions", "threshold": 5.5, "odds": -110, "is_main": true, "period": "game", "side": "over"},
+      {"family": "player:Tess Lane", "name": "Tess Lane", "stat": "receiving_yards", "threshold": 46.5, "odds": -110, "is_main": true, "period": "game", "side": "over"},
+      {"family": "player:Tess Lane", "name": "Tess Lane", "stat": "receiving_targets", "threshold": 7.5, "odds": -110, "is_main": true, "period": "game", "side": "over"},
+      {"family": "player:Micah West", "name": "Micah West", "stat": "receiving_receptions", "threshold": 5.5, "odds": -110, "is_main": true, "period": "game", "side": "over"},
+      {"family": "player:Micah West", "name": "Micah West", "stat": "receiving_yards", "threshold": 46.5, "odds": -110, "is_main": true, "period": "game", "side": "over"},
+      {"family": "player:Micah West", "name": "Micah West", "stat": "receiving_targets", "threshold": 7.5, "odds": -110, "is_main": true, "period": "game", "side": "over"},
+      {"family": "player:Jo Ellis", "name": "Jo Ellis", "stat": "receiving_receptions", "threshold": 5.5, "odds": -110, "is_main": true, "period": "game", "side": "over"},
+      {"family": "player:Jo Ellis", "name": "Jo Ellis", "stat": "receiving_yards", "threshold": 46.5, "odds": -110, "is_main": true, "period": "game", "side": "over"},
+      {"family": "player:Jo Ellis", "name": "Jo Ellis", "stat": "receiving_targets", "threshold": 7.5, "odds": -110, "is_main": true, "period": "game", "side": "over"},
+      {"family": "player:Remy Pike", "name": "Remy Pike", "stat": "receiving_receptions", "threshold": 5.5, "odds": -110, "is_main": true, "period": "game", "side": "over"},
+      {"family": "player:Remy Pike", "name": "Remy Pike", "stat": "receiving_yards", "threshold": 46.5, "odds": -110, "is_main": true, "period": "game", "side": "over"},
+      {"family": "player:Remy Pike", "name": "Remy Pike", "stat": "receiving_targets", "threshold": 7.5, "odds": -110, "is_main": true, "period": "game", "side": "over"},
+      {"family": "player:Ari Ward", "name": "Ari Ward", "stat": "receiving_receptions", "threshold": 5.5, "odds": -110, "is_main": true, "period": "game", "side": "over"},
+      {"family": "player:Ari Ward", "name": "Ari Ward", "stat": "receiving_yards", "threshold": 46.5, "odds": -110, "is_main": true, "period": "game", "side": "over"},
+      {"family": "player:Ari Ward", "name": "Ari Ward", "stat": "receiving_targets", "threshold": 7.5, "odds": -110, "is_main": true, "period": "game", "side": "over"},
+      {"family": "player:Kit North", "name": "Kit North", "stat": "passing_yards", "threshold": 224.5, "odds": -110, "is_main": true, "period": "game", "side": "over"},
+      {"family": "player:Kit North", "name": "Kit North", "stat": "passing_completions", "threshold": 20.5, "odds": -110, "is_main": true, "period": "game", "side": "over"},
+      {"family": "player:Kit North", "name": "Kit North", "stat": "passing_attempts", "threshold": 31.5, "odds": -110, "is_main": true, "period": "game", "side": "over"},
+      {"family": "player:Kit North", "name": "Kit North", "stat": "passing_touchdowns", "threshold": 2.5, "odds": -110, "is_main": true, "period": "game", "side": "over"}
+    ]
+  }]
 }

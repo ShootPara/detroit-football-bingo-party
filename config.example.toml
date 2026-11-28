@@ -2,10 +2,13 @@
 schedule = "data/fixtures/schedule.json"
 state = ".state/demo"
 
+[markets]
+line_fixture = "data/fixtures/matchup-lines.json"
+
 [game]
 city = "Detroit"
 timezone = "America/Detroit"
-preset_version = "2"
+preset_version = "3"
 keep_completed = 2
 # allowed_cities = ["Detroit", "Chicago", "Atlanta"]
 
@@ -18,7 +21,7 @@ stretch_weight = 0.5
 repository_url = "https://github.com/ShootPara/detroit-football-bingo-party"
 base_path = "/bingo/"
 
-# Optional house palette and illustrated header for a clone:
+# Optional palette and illustrated header for a clone:
 # [style]
 # art = "media/game-header.png"
 #

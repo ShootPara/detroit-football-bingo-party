@@ -21,6 +21,17 @@ try {
         Add-Content -LiteralPath $log -Value "$(Get-Date -Format o) reconcile failed with exit $code"
         exit $code
     }
+    $privateDir = Split-Path -Parent $ConfigPath
+    $request = Join-Path $privateDir 'rehearse.request'
+    if (Test-Path -LiteralPath $request) {
+        try {
+            $report = & $Python -B -m bingo.rehearse $ConfigPath 2>> $log
+            if ($LASTEXITCODE -ne 0) { throw 'Scheduled readiness rehearsal failed; see reconcile.log' }
+            $report | Set-Content -LiteralPath (Join-Path $privateDir 'rehearsal.json') -Encoding UTF8
+        } finally {
+            Remove-Item -LiteralPath $request
+        }
+    }
     $receipt = ($result -join [Environment]::NewLine) | ConvertFrom-Json
     $scheduler = New-Object -ComObject 'Schedule.Service'
     $scheduler.Connect()

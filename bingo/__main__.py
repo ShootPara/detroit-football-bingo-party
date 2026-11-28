@@ -7,7 +7,7 @@ import logging
 import sys
 
 from .config import Config
-from .engine import build_pack
+from .market_source import fixture_offers, record_from_offers
 from .publisher import Publisher
 from .release import BusyReconciliation, atomic_write, json_bytes, reconcile, schedule_games
 from .schedule import parse_time, utc_text
@@ -28,14 +28,14 @@ def run():
     config = Config.load(args.config.resolve())
 
     if args.command == "build-json":
-        if config.publish_url:
+        if config.publish_url or not config.line_fixture:
             parser.error("build-json requires an offline fixture configuration")
         game = next((game for game in schedule_games(config) if game.id == args.id), None)
         if game is None or game.status != "scheduled" or not game.due <= args.now < game.kickoff:
             parser.error("fixture game must be confirmed and between due time and kickoff")
         labels = {"allowed_cities": config.allowed_cities} if config.allowed_cities else {}
-        pack = build_pack(game, args.now, city=config.city, preset_version=config.preset_version,
-                          **config.weights, **labels)
+        offers = fixture_offers(config.line_fixture, game)
+        pack = record_from_offers(config, game, args.now, labels, offers)["pack"]
         atomic_write(args.out, json_bytes(pack))
         print(args.out.resolve())
         return

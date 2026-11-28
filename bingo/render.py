@@ -160,6 +160,18 @@ def _label_lines(text, font, size, width):
     return lines
 
 
+@lru_cache(maxsize=4096)
+def square_fits(text):
+    """Use the print template's actual font, wrapping, and cell dimensions."""
+    _fonts()
+    try:
+        lines = _label_lines(text, LABEL_FONT, 16, CELL_WIDTH - 12)
+    except ValueError:
+        return False
+    ascent, descent = pdfmetrics.getAscentDescent(LABEL_FONT, 16)
+    return bool(lines) and ascent - descent + (len(lines) - 1) * 17.6 <= CELL_HEIGHT - 20
+
+
 def _square(canvas, index, cell, palette):
     row, col = divmod(index, 5)
     x, top = MARGIN + col * (CELL_WIDTH + GAP), CELL_TOP + row * (CELL_HEIGHT + GAP)
@@ -200,7 +212,7 @@ def _card(canvas, pack, card, number, stamp, image, logo, title, palette):
     disclaimer = "For entertainment only."
     width = pdfmetrics.stringWidth(disclaimer, LABEL_FONT, 9)
     _text(canvas, PAGE_WIDTH - MARGIN - width, 727, disclaimer, LABEL_FONT, 9, palette["ink"])
-    _text(canvas, MARGIN, 741, "Mark when reached. Plays overturned on replay do not count.", BODY_FONT, 9, palette["ink"])
+    _text(canvas, MARGIN, 741, "Mark when reached. Check halftime limits at halftime. Plays overturned on replay do not count.", BODY_FONT, 9, palette["ink"])
     _text(canvas, MARGIN, 752, "Five in a row, column, or diagonal wins.", BODY_FONT, 9, palette["ink"])
     canvas.showPage()
 
@@ -361,14 +373,10 @@ def prepare_site(destination: Path, *, repository_url: str, manifest: dict, time
         base=base_path, title=escape(title), title_first=escape(title_first), art_alt=escape(alt, quote=True),
         current=_current_html(manifest["current"], base_path, timezone, upcoming),
         history=_history_html(manifest["history"], base_path, timezone),
+        source=("SportsGameOdds supplies the initial lines and PropLine adds coverage when needed."
+                if market_based else "This offline edition uses synthetic lines."),
         repository=escape(_repo_url(repository_url), quote=True),
         countdown=f"<script>{script}</script>" if script else "",
-        process=(
-            "The build checks SportsGameOdds for the confirmed matchup and uses PropLine when more coverage is needed. "
-            "Trifecta uses the odds privately to favor hittable goals for named players, then builds ten distinct cards."
-            if market_based else
-            "Trifecta picks easy-to-hit football milestones from the offline catalog and builds ten distinct cards."
-        ),
     )
     destination = Path(destination)
     assets = destination / "assets"

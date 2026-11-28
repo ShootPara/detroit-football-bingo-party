@@ -9,3 +9,4 @@ Read README.md and OPERATIONS.md before changing the generator or publisher. The
 3. Serve only the acknowledged bundle. Test current and history links, direct retirement of older files, mobile layout, and a clean-clone offline build.
 
 Keep the fixture synthetic. Keep verified schedule records, publisher credentials, raw inputs, and local state outside tracked files. Preserve the approved artwork and print composition when editing the built-in style. Update this guide when major scripts or documentation change.
+Follow the recovery and drop verification procedure in OPERATIONS.md. Generate new squares from matchup lines. Use synthetic line inputs for offline examples.

@@ -1,4 +1,4 @@
-"""Editorial house events and the private families they belong to."""
+"""Private square metadata and historical catalogs for reading saved cards."""
 
 from __future__ import annotations
 
@@ -12,6 +12,15 @@ class Event:
     pattern: str
     tier: str
     early: bool
+
+    origin: str | None = None
+    source: str | None = None
+    sportsbook: str | None = None
+    stat: str | None = None
+    period: str | None = None
+    side: str | None = None
+    observed_line: float | None = None
+    observed_odds: int | None = None
 
     def text(self, city: str, opponent: str) -> str:
         return self.pattern.format(city=city, opponent=opponent)
@@ -53,7 +62,7 @@ _LEGACY_SHARED_EVENTS = (
 
 # A threshold can be marked as it is reached. Use team or one-player box-score
 # stats first, with a few drive milestones guests can tally as they watch.
-PRESET_VERSION = "2"
+PRESET_VERSION = "3"
 _TEAM_MILESTONES = (
     ("pass-count", "completes 8 passes", "easy", True),
     ("pass-yards", "reaches 60 passing yds", "easy", True),

@@ -7,8 +7,8 @@ from unittest.mock import patch
 
 from bingo.config import Config
 from bingo.publisher import page_bytes
-from bingo.release import reconcile, revision_for
-from bingo.schedule import utc_text
+from bingo.release import cache_key, reconcile, revision_for
+from bingo.schedule import load_schedule, utc_text
 
 
 FIRST_KICKOFF = datetime(2030, 9, 8, 17, tzinfo=UTC)
@@ -24,6 +24,7 @@ class ReleaseTest(unittest.TestCase):
         self.config = Config(
             schedule=self.root / "schedule.json",
             state=self.root / "state",
+            line_fixture=self.root / "lines.json",
             repository_url="https://github.com/example/game",
         )
         self.rows = [
@@ -38,6 +39,12 @@ class ReleaseTest(unittest.TestCase):
             }
             for index in range(4)
         ]
+        example = Path(__file__).resolve().parents[1] / "data/fixtures/matchup-lines.json"
+        lines = json.loads(example.read_bytes())["games"][0]["lines"]
+        self.config.line_fixture.write_text(json.dumps({"games": [
+            {**{key: row[key] for key in ("key", "kickoffUtc", "away", "home")}, "lines": lines}
+            for row in self.rows
+        ]}))
         self.save_schedule()
         pdf = patch("bingo.render.render_pdf", side_effect=lambda pack, path, **opts: path.write_text(pack["id"]))
         self.render = pdf.start()
@@ -57,6 +64,36 @@ class ReleaseTest(unittest.TestCase):
         current = receipt["manifest"]["current"]
         path = current["jsonUrl"].removeprefix("/bingo/")
         return json.loads((self.bundle(receipt) / path).read_bytes())
+
+    def test_missing_or_insufficient_lines_hold_the_current_pack(self):
+        data = json.loads(self.config.line_fixture.read_bytes())
+        for case in ("wrong kickoff", "sparse", "absent"):
+            with self.subTest(case=case):
+                if case == "wrong kickoff":
+                    rows = [{**data["games"][0], "kickoffUtc": utc_text(FIRST_KICKOFF + INTERVAL)}]
+                elif case == "sparse":
+                    rows = [{**data["games"][0], "lines": data["games"][0]["lines"][:2]}]
+                else:
+                    rows = []
+                self.config.line_fixture.write_text(json.dumps({"games": rows}))
+                receipt, _ = self.run_at(FIRST_KICKOFF - DUE)
+                self.assertIsNone(receipt["manifest"]["current"])
+                self.assertEqual(self.render.call_count, 0)
+                self.assertFalse((self.config.state / "games").exists())
+
+    def test_unpublished_house_preview_cannot_become_a_current_pack(self):
+        game = load_schedule(self.config.schedule)[0]
+        path = self.config.state / "games" / f"{cache_key(game)}.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps({"id": game.id, "matchup": game.matchup, "cards": []}))
+        fixture = self.config.line_fixture.read_bytes()
+        self.config.line_fixture.write_text('{"games":[]}')
+        pending, _ = self.run_at(game.due)
+        self.assertIsNone(pending["manifest"]["current"])
+        self.config.line_fixture.write_bytes(fixture)
+        ready, _ = self.run_at(game.due)
+        self.assertEqual(ready["manifest"]["current"]["id"], game.id)
+        self.assertIn("marketEvents", json.loads(path.read_bytes()))
 
     def test_due_and_catchup_preserve_the_release(self):
         before, due = self.run_at(FIRST_KICKOFF - DUE - timedelta(seconds=1))

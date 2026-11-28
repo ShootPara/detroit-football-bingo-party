@@ -1,5 +1,6 @@
 import copy
 import json
+import random
 import tempfile
 import unittest
 from collections import Counter
@@ -11,12 +12,16 @@ from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from bingo.catalog import HOUSE_EVENTS, LEGACY_HOUSE_EVENTS
-from bingo.engine import FREE, build_pack, validate_pack
+from bingo.engine import FREE, _choose_cards, build_pack, validate_pack
+from bingo.market import market_events
+from bingo.market_source import fixture_offers
 from bingo.schedule import load_schedule, parse_schedule, parse_time, utc_text
 
 FIXTURES = Path(__file__).resolve().parents[1] / "data" / "fixtures"
 SCHEDULE = FIXTURES / "schedule.json"
-EVENTS = {event.id: event for event in HOUSE_EVENTS}
+GAME, = load_schedule(SCHEDULE)
+POOL = market_events(fixture_offers(FIXTURES / "matchup-lines.json", GAME), GAME)
+EVENTS = {event.id: event for event in POOL}
 
 
 class ScheduleTests(unittest.TestCase):
@@ -36,7 +41,7 @@ class ScheduleTests(unittest.TestCase):
                 game, = parse_schedule({"games": [{**row, "status": status, "kickoffUtc": None}]})
                 self.assertIsNone(game.due)
                 with self.assertRaisesRegex(ValueError, "confirmed fixture"):
-                    build_pack(game, kickoff)
+                    build_pack(game, kickoff, events=())
         self.assertEqual([], parse_schedule({"games": []}))
 
     def test_schedule_rejects_unconfirmed_and_non_neutral_input(self):
@@ -66,21 +71,21 @@ class PackTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.game, = load_schedule(SCHEDULE)
-        cls.pack = build_pack(cls.game, cls.game.due)
+        cls.pack = build_pack(cls.game, cls.game.due, events=POOL)
 
     def test_no_network_and_repeatable_after_schedule_change(self):
         with patch("urllib.request.urlopen", side_effect=AssertionError("network use")):
             with patch("socket.create_connection", side_effect=AssertionError("network use")):
-                self.assertEqual(self.pack, build_pack(self.game, self.game.due))
+                self.assertEqual(self.pack, build_pack(self.game, self.game.due, events=POOL))
         later = replace(self.game, kickoff=self.game.kickoff + timedelta(days=1))
-        changed = build_pack(later, later.due + timedelta(minutes=11))
+        changed = build_pack(later, later.due + timedelta(minutes=11), events=POOL)
         self.assertEqual(self.pack["cards"], changed["cards"])
         self.assertNotEqual(self.pack["kickoffUtc"], changed["kickoffUtc"])
         self.assertNotEqual(self.pack["generatedAtUtc"], changed["generatedAtUtc"])
-        self.assertNotEqual(self.pack["cards"], build_pack(self.game, self.game.due, preset_version="custom")["cards"])
+        self.assertNotEqual(self.pack["cards"], build_pack(self.game, self.game.due, events=POOL, preset_version="custom")["cards"])
 
     def test_full_pack_tiers_spread_and_pairs(self):
-        validate_pack(self.pack, game=self.game)
+        validate_pack(self.pack, game=self.game, market_events=POOL)
         self.assertEqual(10, len(self.pack["cards"]))
         self.assertEqual(
             {"schemaVersion", "id", "matchup", "kickoffUtc", "generatedAtUtc", "mode", "cards"},
@@ -117,24 +122,28 @@ class PackTests(unittest.TestCase):
         current = [cell for card in self.pack["cards"] for cell in card["cells"] if cell != FREE]
         self.assertTrue(all(cell["id"] in EVENTS for cell in current))
         labels = {cell["text"] for cell in current}
-        self.assertIn("Detroit player makes 3 catches", labels)
-        self.assertIn("Detroit reaches 60 passing yds", labels)
-        self.assertTrue(all(any(char.isdigit() for char in label) for label in labels))
-        self.assertFalse(any("punt" in label.lower() for label in labels))
-        with patch("bingo.engine.HOUSE_EVENTS", LEGACY_HOUSE_EVENTS):
-            previous = build_pack(self.game, self.game.due, preset_version="1")
-        validate_pack(previous, game=self.game)
-        previous["cards"][0]["cells"] = self.pack["cards"][0]["cells"]
-        with self.assertRaisesRegex(ValueError, "mix milestone catalog versions"):
+        self.assertTrue(any("on one drive" in label for label in labels))
+        self.assertTrue(any(label.startswith("Combined") for label in labels))
+        self.assertTrue(any(label.startswith("Detroit") for label in labels))
+        self.assertTrue(any(label.startswith("Chicago") for label in labels))
+        for version, catalog in (("1", LEGACY_HOUSE_EVENTS), ("2", HOUSE_EVENTS)):
+            with self.assertRaisesRegex(ValueError, "line evidence"):
+                build_pack(self.game, self.game.due, events=catalog)
+            previous = copy.deepcopy(self.pack)
+            boards = _choose_cards(catalog, random.Random(version), {"easy": 10, "medium": 3, "stretch": 0.5})
+            for card, board in zip(previous["cards"], boards):
+                card["cells"] = [
+                    {"id": event.id, "tier": event.tier, "text": event.text("Detroit", "Chicago")}
+                    if event else FREE for event in board
+                ]
             validate_pack(previous, game=self.game)
 
     def test_28_family_fixture_rejects_before_search(self):
-        data = json.loads((FIXTURES / "28-families.json").read_text(encoding="utf-8-sig"))
-        subset = tuple(EVENTS[identifier] for identifier in data["eventIds"])
+        offers = fixture_offers(FIXTURES / "28-families.json", self.game)
+        subset = market_events(offers, self.game)
         self.assertEqual(28, len({event.family for event in subset}))
-        with patch("bingo.engine.HOUSE_EVENTS", subset):
-            with self.assertRaisesRegex(ValueError, "at least 29 eligible families, found 28"):
-                build_pack(self.game, self.game.due)
+        with self.assertRaisesRegex(ValueError, "at least 29 eligible families, found 28"):
+            build_pack(self.game, self.game.due, events=subset)
 
     def test_public_projection_rejects_leaks_and_bad_cards(self):
         cases = [
@@ -151,14 +160,14 @@ class PackTests(unittest.TestCase):
                 invalid = copy.deepcopy(self.pack)
                 mutate(invalid)
                 with self.assertRaisesRegex(ValueError, message):
-                    validate_pack(invalid)
+                    validate_pack(invalid, market_events=POOL)
 
     def test_one_configured_tier_can_be_disabled(self):
-        pack = build_pack(self.game, self.game.due, stretch_weight=0)
+        pack = build_pack(self.game, self.game.due, events=POOL, stretch_weight=0)
         self.assertFalse(any(cell["tier"] == "stretch" for card in pack["cards"] for cell in card["cells"]))
-        validate_pack(pack)
+        validate_pack(pack, market_events=POOL)
         with self.assertRaisesRegex(ValueError, "finite numbers"):
-            build_pack(self.game, self.game.due, easy_weight=float("nan"))
+            build_pack(self.game, self.game.due, events=POOL, easy_weight=float("nan"))
 
 
 if __name__ == "__main__":

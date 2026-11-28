@@ -28,10 +28,24 @@ An optional publisher adapter can accept an authenticated upload and switch the 
 
 After upload, the generator verifies every live file by hash and tests that retired URLs return 404 or 410. If a connection drops after committing, the pending receipt allows readback to confirm the result. A conflicting remote revision requires operator review before another release is written. Preserve the private state directory when upgrading or restoring the scheduler.
 
-Host costs depend on the selected static platform. This project requires no odds API, database, per-visitor generation, or account system. Keep event and schedule sources private. The checked-in fixture is synthetic and safe to publish.
+Runtime costs depend on the static host and the configured free-tier data sources. Visitors read static files. The checked-in fixture is synthetic and runs offline.
 
-## Matchup-specific player cards
+## Matchup lines
 
-For a private market-backed build, set markets.desktop_source in the local TOML to the folder containing the original desktop nfl_bingo package. Configure SportsGameOdds and PropLine credentials through the desktop vault or local .dev.vars. The generator verifies the scheduled matchup, checks SportsGameOdds first, and adds PropLine coverage when the primary data cannot support ten cards. It uses the quoted odds privately to choose easy named-player bingo targets. The public files contain the printable goals and tiers.
+For live generation, replace the example's markets.line_fixture setting with markets.desktop_source pointing to the original desktop nfl_bingo package. Configure SportsGameOdds and PropLine credentials in the desktop vault or its local configuration. The generator checks both teams and the kickoff, tries SportsGameOdds first, and adds PropLine lines if the primary pool cannot build a complete pack. The second source augments the first for the same game.
 
-A limited pool leaves the public countdown or waiting state in place. The generator can retry during the pre-kickoff window at six-hour intervals. Keep credentials, market responses, and the local candidate cache outside the public checkout.
+Each named player, city team or combined statistic contributes at most one family. A drive goal requires a line for longest drive yards or longest drive plays. Game-wide drive maxima apply to either team. Current feeds may omit drive markets entirely. The generator prefers a genuine alternate and prints its exact winning count. When a family has only main lines, it can lower an observed over to 70% of its winning count, rounded down to a playable step. For example, over 5.5 catches can become four catches. Quoted targets use the observed price for tiering. Derived targets receive editorial tiers and retain the original line and its price as private evidence. A quoted first-half under can appear as a limit marked at halftime. All other squares are marked when reached.
+
+The public JSON and PDF contain just the goals and tiers. Keep credentials, the normalized candidate record and provider responses in private state. Sparse coverage leaves the pack pending. The live generator can retry during the pre-kickoff window at six-hour intervals.
+
+For offline work, set markets.line_fixture to a JSON file following data/fixtures/matchup-lines.json. Each snapshot matches the private game key, both city labels and kickoff. Each line specifies scope in its family prefix (player, team or game), participant name, statistic, period, side, observed threshold, American odds and is_main. The sparse example in data/fixtures/28-families.json exercises the pending state. Both the build-json and reconcile commands use the same conversion and card validation.
+
+## Recovery and drop verification
+
+Each provider has its own private attempt record in state/market-attempts. Read the provider's outcome, attemptedAt, nextRetryUtc, selection and calls. A failed refresh can use normalized lines saved atomically under state/market-snapshots. The private game key, both cities and exact UTC kickoff must match. The default maximum snapshot age is 12 hours. Set markets.snapshot_hours to an integer from 1 to 47 to change it.
+
+The six-hour retry interval survives restarts. A longer HTTP Retry-After delay takes precedence. Each outgoing request reserves one call on disk, with ceilings of eight primary and 32 secondary requests per game, including after a reschedule. A spent budget or kickoff ends new requests. A transport or quota error from one provider still permits the other to supply lines. Sparse markets keep the pack pending. Rendering failures appear as render_failure in reconcile.log. Reconciliation retries the render from the saved cards.
+
+To rehearse under the actual Windows task identity, create an empty rehearse.request next to the private TOML and start the reconciliation task. Look for a fresh rehearsal.json in that directory and a successful task result. The rehearsal renders two synthetic game packs in temporary storage. It interrupts the second acknowledgement and checks readback, single publication of each game, and preservation of the archive. It also checks credential readability and verifies the live release by authenticated revision and public file hashes without fetching provider markets.
+
+On a real drop, the renderer checks the ten-page Letter PDF against the JSON, and the publisher reads back every public file by hash before acknowledging the release. Inspect the current locator, its JSON and PDF, the active receipt, and the task result to confirm delivery.

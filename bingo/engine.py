@@ -1,4 +1,4 @@
-"""Build and validate the public Party Mode pack without external data."""
+"""Build and validate Party Mode cards from the supplied matchup candidates."""
 
 from __future__ import annotations
 
@@ -153,17 +153,19 @@ def build_pack(
     medium_weight: float = 3,
     stretch_weight: float = 0.5,
     allowed_cities: Collection[str] = CITY_LABELS,
-    events: Sequence[Event] | None = None,
+    events: Sequence[Event],
 ) -> dict:
-    """Generate ten distinct house-event cards for a confirmed fixture.
+    """Generate ten distinct line-backed cards for a confirmed fixture.
 
     The caller owns publication timing. Only the stable private game key and
     preset version seed the selection, so a changed kickoff does not reroll it.
     """
     if game.stage not in STAGES or game.status not in CONFIRMED_STATUSES or game.kickoff is None:
-        raise ValueError("house pack requires a confirmed fixture")
+        raise ValueError("pack requires a confirmed fixture")
     validate_cities(game.away, game.home, city, allowed_cities)
     public_id(game.id)
+    if any(event.origin not in {"quoted-main", "quoted-alternate", "editorial"} for event in events):
+        raise ValueError("new cards require matchup line evidence")
     weights = dict(zip(TIERS, (easy_weight, medium_weight, stretch_weight)))
     for weight in weights.values():
         if type(weight) not in (float, int) or not 0 <= weight <= 100:
@@ -189,7 +191,7 @@ def build_pack(
                     for event in board
                 ],
             }
-            for number, board in enumerate(_choose_cards(HOUSE_EVENTS if events is None else events, rng, weights), 1)
+            for number, board in enumerate(_choose_cards(events, rng, weights), 1)
         ],
     }
     validate_pack(pack, game=game, city=city, allowed_cities=allowed_cities, market_events=events)

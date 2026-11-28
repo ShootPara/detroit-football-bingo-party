@@ -25,6 +25,8 @@ class Config:
     publish_url: str | None = None
     token_file: Path | None = None
     desktop_source: Path | None = None
+    line_fixture: Path | None = None
+    snapshot_hours: int = 12
 
     @classmethod
     def load(cls, path: Path):
@@ -61,7 +63,17 @@ class Config:
         desktop_source = (path.parent / desktop).resolve() if desktop else None
         if desktop_source and not (desktop_source / "nfl_bingo" / "backend.py").is_file():
             raise ValueError("Configured desktop market adapters are missing")
+        fixture = data.get("markets", {}).get("line_fixture")
+        line_fixture = (path.parent / fixture).resolve() if fixture else None
+        if desktop_source and line_fixture:
+            raise ValueError("Choose a desktop source or an offline line fixture")
+        if publish_url and line_fixture:
+            raise ValueError("Synthetic line fixtures are for offline builds only")
+        hours = data.get("markets", {}).get("snapshot_hours", 12)
+        if type(hours) is not int or not 1 <= hours <= 47:
+            raise ValueError("snapshot_hours must be between 1 and 47")
         return cls(
+            snapshot_hours=hours,
             schedule=(path.parent / paths["schedule"]).resolve(),
             state=(path.parent / paths["state"]).resolve(),
             repository_url=data["site"]["repository_url"],
@@ -76,4 +88,5 @@ class Config:
             publish_url=publish_url,
             token_file=token_file,
             desktop_source=desktop_source,
+            line_fixture=line_fixture,
         )
