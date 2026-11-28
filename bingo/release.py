@@ -10,6 +10,7 @@ import json
 import os
 import shutil
 
+from .catalog import Event
 from .engine import build_pack, validate_pack
 from .schedule import load_schedule, utc_text
 
@@ -82,20 +83,30 @@ def cache_key(game):
 def game_pack(config, game, now, *, create):
     city_settings = {"allowed_cities": config.allowed_cities} if config.allowed_cities else {}
     path = config.state / "games" / f"{cache_key(game)}.json"
-    pack = read_json(path)
-    if pack is None:
+    record = read_json(path)
+    if record is None:
         if not create:
             return None
+        if config.desktop_source:
+            from .market_source import build_market_record
+
+            record = build_market_record(config, game, now, city_settings)
+            if record is None:
+                return None
+            atomic_write(path, json_bytes(record))
+            return record["pack"]
         pack = build_pack(game, now, city=config.city, preset_version=config.preset_version, **config.weights, **city_settings)
         validate_pack(pack, game=game, city=config.city, **city_settings)
         atomic_write(path, json_bytes(pack))
         delay = int((now - game.due).total_seconds())
         LOG.info("game=%s due=%s source=house result=validated delay_seconds=%s", game.key, utc_text(game.due), delay)
         return pack
+    pack = record.get("pack", record)
+    events = [Event(**event) for event in record["marketEvents"]] if "marketEvents" in record else None
     if pack["id"] != game.id:
         raise ValueError("The public ID for a saved game changed")
     pack = {**pack, "kickoffUtc": utc_text(game.kickoff), "matchup": game.matchup}
-    validate_pack(pack, game=game, city=config.city, **city_settings)
+    validate_pack(pack, game=game, city=config.city, market_events=events, **city_settings)
     return pack
 
 
@@ -214,7 +225,7 @@ def stage(config, manifest, packs, previous_path, *, upcoming=None, rebuild=Fals
                 shutil.copyfile(cached_pdf, pdf_path)
         atomic_write(candidate / "api" / "v1" / "index.json", json_bytes(manifest))
         prepare_site(candidate, repository_url=config.repository_url, manifest=manifest,
-                     timezone=config.timezone, base_path=config.base_path, style=config.style, upcoming=upcoming)
+                     timezone=config.timezone, base_path=config.base_path, style=config.style, upcoming=upcoming, market_based=config.desktop_source is not None)
         hashes = file_hashes(candidate)
         revision = revision_for(hashes)
         destination = output / revision

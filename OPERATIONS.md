@@ -29,3 +29,9 @@ An optional publisher adapter can accept an authenticated upload and switch the 
 After upload, the generator verifies every live file by hash and tests that retired URLs return 404 or 410. If a connection drops after committing, the pending receipt allows readback to confirm the result. A conflicting remote revision requires operator review before another release is written. Preserve the private state directory when upgrading or restoring the scheduler.
 
 Host costs depend on the selected static platform. This project requires no odds API, database, per-visitor generation, or account system. Keep event and schedule sources private. The checked-in fixture is synthetic and safe to publish.
+
+## Matchup-specific player cards
+
+For a private market-backed build, set markets.desktop_source in the local TOML to the folder containing the original desktop nfl_bingo package. Configure SportsGameOdds and PropLine credentials through the desktop vault or local .dev.vars. The generator verifies the scheduled matchup, checks SportsGameOdds first, and adds PropLine coverage when the primary data cannot support ten cards. It uses the quoted odds privately to choose easy named-player bingo targets. The public files contain the printable goals and tiers.
+
+A limited pool leaves the public countdown or waiting state in place. The generator can retry during the pre-kickoff window at six-hour intervals. Keep credentials, market responses, and the local candidate cache outside the public checkout.

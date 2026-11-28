@@ -2,7 +2,7 @@
 
 Print one card per guest and watch the game together. Mark a square when its event is established or its running total is reached. Ignore plays overturned on review. The center is FREE. For entertainment only.
 
-The generator creates one pack of ten distinct Letter-size cards per confirmed matchup. Trifecta runs it 47 elapsed hours before kickoff. The public page shows the confirmed kickoff and counts down to the card drop. It serves prebuilt HTML, JSON, and PDFs. The edition uses a locally verified schedule and an editorial catalog of trackable milestones, such as 60 passing yards for a team or three catches by one player. It runs without accounts, provider keys, or a paid data plan.
+The generator creates one pack of ten distinct Letter-size cards per confirmed matchup. Trifecta runs it 47 elapsed hours before kickoff. The public page shows the confirmed kickoff and counts down to the card drop. It serves prebuilt HTML, JSON, and PDFs. The live edition uses a locally verified schedule and privately checks matchup odds to choose hittable goals for named players. The offline example uses a synthetic schedule and house targets and runs without credentials.
 
 [Public edition](https://slopcopy.com/bingo/)
 

@@ -153,6 +153,7 @@ def build_pack(
     medium_weight: float = 3,
     stretch_weight: float = 0.5,
     allowed_cities: Collection[str] = CITY_LABELS,
+    events: Sequence[Event] | None = None,
 ) -> dict:
     """Generate ten distinct house-event cards for a confirmed fixture.
 
@@ -188,10 +189,10 @@ def build_pack(
                     for event in board
                 ],
             }
-            for number, board in enumerate(_choose_cards(HOUSE_EVENTS, rng, weights), 1)
+            for number, board in enumerate(_choose_cards(HOUSE_EVENTS if events is None else events, rng, weights), 1)
         ],
     }
-    validate_pack(pack, game=game, city=city, allowed_cities=allowed_cities)
+    validate_pack(pack, game=game, city=city, allowed_cities=allowed_cities, market_events=events)
     return pack
 
 
@@ -201,6 +202,7 @@ def validate_pack(
     game: Game | None = None,
     city: str = "Detroit",
     allowed_cities: Collection[str] = CITY_LABELS,
+    market_events: Sequence[Event] | None = None,
 ) -> None:
     """Check the public shape, catalog projection, 10 boards and all 45 pairs."""
     if not isinstance(pack, dict) or set(pack) != PACK_FIELDS:
@@ -228,6 +230,7 @@ def validate_pack(
         raise ValueError("expected ten cards")
     all_families: list[set[str]] = []
     catalog_versions = set()
+    event_index = _EVENTS_BY_ID if market_events is None else {event.id: event for event in market_events}
     for number, card in enumerate(cards, 1):
         if (
             not isinstance(card, dict)
@@ -244,7 +247,7 @@ def validate_pack(
                 continue
             event = None
             if isinstance(cell, dict) and isinstance(cell.get("id"), str):
-                event = _EVENTS_BY_ID.get(cell["id"])
+                event = event_index.get(cell["id"])
             if event is None or cell != _event_cell(event, city, opponent):
                 raise ValueError(f"non-public or invalid square on card {number}")
             events.append(event)

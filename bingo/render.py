@@ -347,7 +347,7 @@ def _history_html(history, base_path, timezone):
 
 
 def prepare_site(destination: Path, *, repository_url: str, manifest: dict, timezone: str = "America/Detroit",
-                 base_path: str = "/bingo/", style=None, upcoming=None) -> None:
+                 base_path: str = "/bingo/", style=None, upcoming=None, market_based=False) -> None:
     """Write a static page and optimized assets beside the already validated manifest."""
     if not re.fullmatch(r"/(?:[a-zA-Z0-9_-]+/)*", base_path):
         raise ValueError("The site base path must start and end with a slash")
@@ -363,6 +363,12 @@ def prepare_site(destination: Path, *, repository_url: str, manifest: dict, time
         history=_history_html(manifest["history"], base_path, timezone),
         repository=escape(_repo_url(repository_url), quote=True),
         countdown=f"<script>{script}</script>" if script else "",
+        process=(
+            "The build checks SportsGameOdds for the confirmed matchup and uses PropLine when more coverage is needed. "
+            "Trifecta uses the odds privately to favor hittable goals for named players, then builds ten distinct cards."
+            if market_based else
+            "Trifecta picks easy-to-hit football milestones from the offline catalog and builds ten distinct cards."
+        ),
     )
     destination = Path(destination)
     assets = destination / "assets"

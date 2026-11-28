@@ -24,6 +24,7 @@ class Config:
     allowed_cities: tuple[str, ...] | None = None
     publish_url: str | None = None
     token_file: Path | None = None
+    desktop_source: Path | None = None
 
     @classmethod
     def load(cls, path: Path):
@@ -56,6 +57,10 @@ class Config:
                 raise ValueError("Publisher must use HTTPS and the configured publication path")
             if keep > 2:
                 raise ValueError("The SlopCopy publisher serves up to two completed packs")
+        desktop = data.get("markets", {}).get("desktop_source")
+        desktop_source = (path.parent / desktop).resolve() if desktop else None
+        if desktop_source and not (desktop_source / "nfl_bingo" / "backend.py").is_file():
+            raise ValueError("Configured desktop market adapters are missing")
         return cls(
             schedule=(path.parent / paths["schedule"]).resolve(),
             state=(path.parent / paths["state"]).resolve(),
@@ -70,4 +75,5 @@ class Config:
             allowed_cities=tuple(settings["allowed_cities"]) if "allowed_cities" in settings else None,
             publish_url=publish_url,
             token_file=token_file,
+            desktop_source=desktop_source,
         )
