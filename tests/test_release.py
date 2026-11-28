@@ -69,6 +69,20 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(self.run_at(late + timedelta(minutes=5))[0], receipt)
         self.assertEqual(self.render.call_count, 1)
 
+    def test_upcoming_reschedule_updates_the_page_with_the_same_empty_manifest(self):
+        when = FIRST_KICKOFF - DUE - timedelta(minutes=5)
+        first, first_due = self.run_at(when)
+        moved = FIRST_KICKOFF + timedelta(hours=2)
+        self.rows[0]["kickoffUtc"] = utc_text(moved)
+        self.save_schedule()
+        second, second_due = self.run_at(when)
+        self.assertEqual(first["manifest"], second["manifest"])
+        self.assertNotEqual(first["revision"], second["revision"])
+        self.assertEqual(second_due - first_due, timedelta(hours=2))
+        page = (self.bundle(second) / "index.html").read_text(encoding="utf-8")
+        self.assertIn(f'datetime="{utc_text(second_due)}" data-countdown', page)
+        self.assertEqual(self.render.call_count, 0)
+
     def test_withdraws_premature_pack_and_preserves_square_order(self):
         receipt, _ = self.run_at(FIRST_KICKOFF - DUE)
         old = self.current_pack(receipt)

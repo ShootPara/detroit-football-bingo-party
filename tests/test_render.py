@@ -97,8 +97,25 @@ class PageContract(unittest.TestCase):
                         "history": [locator("past", "Detroit vs. Hilltop", "2031-10-26T17:00:00Z")]}
             prepare_site(destination, repository_url="https://github.com/example/football-party", manifest=manifest)
             page = (destination / "index.html").read_text(encoding="utf-8")
-            self.assertIn("No upcoming pack is ready.", page)
+            self.assertIn("The next kickoff is awaiting confirmation.", page)
             self.assertIn('href="/bingo/packs/past.pdf"', page)
+            self.assertNotIn("Download all 10 cards", page)
+
+    def test_waiting_page_shows_confirmed_kickoff_and_drop_without_a_pack(self):
+        with TemporaryDirectory() as temp:
+            destination = Path(temp)
+            upcoming = {
+                "matchup": "Detroit at Lakeside",
+                "kickoffUtc": "2031-11-02T18:00:00Z",
+                "dropUtc": "2031-10-31T19:00:00Z",
+            }
+            prepare_site(destination, repository_url="https://github.com/example/football-party",
+                         manifest={"schemaVersion": 1, "current": None, "history": []}, upcoming=upcoming)
+            page = (destination / "index.html").read_text(encoding="utf-8")
+            self.assertIn("Detroit at Lakeside", page)
+            self.assertIn("Sunday, November 2 · 1:00 p.m. EST", page)
+            self.assertIn("Friday, October 31 · 3:00 p.m. EDT", page)
+            self.assertIn('datetime="2031-10-31T19:00:00Z" data-countdown', page)
             self.assertNotIn("Download all 10 cards", page)
 
     def test_out_of_scope_download_is_rejected(self):

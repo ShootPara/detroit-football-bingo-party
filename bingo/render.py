@@ -300,9 +300,27 @@ def _pdf_url(locator, base_path):
     return escape(url, quote=True)
 
 
-def _current_html(current, base_path, timezone):
+def _upcoming_html(upcoming, base_path, timezone):
+    if upcoming is None:
+        return '<div><h2>Upcoming game</h2><p class="meta">The next kickoff is awaiting confirmation.</p></div>'
+    matchup = escape(upcoming["matchup"])
+    kickoff = escape(upcoming["kickoffUtc"], quote=True)
+    kickoff_date = escape(_full_date(_kickoff(upcoming["kickoffUtc"], timezone)))
+    drop = escape(upcoming["dropUtc"], quote=True)
+    drop_date = escape(_full_date(_kickoff(upcoming["dropUtc"], timezone)))
+    return (
+        f'<div><p class="kicker">Upcoming game</p><h2>{matchup}</h2>'
+        f'<p class="meta"><time datetime="{kickoff}">{kickoff_date}</time></p></div>'
+        f'<div class="drop"><p class="kicker">Bingo cards drop</p>'
+        f'<time class="drop-clock" role="timer" datetime="{drop}" data-countdown hidden></time>'
+        f'<p class="meta"><time datetime="{drop}">{drop_date}</time></p>'
+        f'<a class="drop-refresh" href="{base_path}" hidden>Check for cards</a></div>'
+    )
+
+
+def _current_html(current, base_path, timezone, upcoming):
     if current is None:
-        return '<div><h2>Upcoming game</h2><p class="meta">No upcoming pack is ready.</p></div>'
+        return _upcoming_html(upcoming, base_path, timezone)
     matchup = escape(current["matchup"])
     kickoff = escape(current["kickoffUtc"], quote=True)
     date = escape(_full_date(_kickoff(current["kickoffUtc"], timezone)))
@@ -329,7 +347,7 @@ def _history_html(history, base_path, timezone):
 
 
 def prepare_site(destination: Path, *, repository_url: str, manifest: dict, timezone: str = "America/Detroit",
-                 base_path: str = "/bingo/", style=None) -> None:
+                 base_path: str = "/bingo/", style=None, upcoming=None) -> None:
     """Write a static page and optimized assets beside the already validated manifest."""
     if not re.fullmatch(r"/(?:[a-zA-Z0-9_-]+/)*", base_path):
         raise ValueError("The site base path must start and end with a slash")
@@ -338,11 +356,13 @@ def prepare_site(destination: Path, *, repository_url: str, manifest: dict, time
     colors, title, alt, art = _style(style)
     title_first, _ = title.rsplit(" Bingo Party", 1)
     template = Template((SITE / "index.html").read_text(encoding="utf-8"))
+    script = (SITE / "countdown.js").read_text(encoding="utf-8").strip() if upcoming and not manifest["current"] else ""
     html = template.substitute(
         base=base_path, title=escape(title), title_first=escape(title_first), art_alt=escape(alt, quote=True),
-        current=_current_html(manifest["current"], base_path, timezone),
+        current=_current_html(manifest["current"], base_path, timezone, upcoming),
         history=_history_html(manifest["history"], base_path, timezone),
         repository=escape(_repo_url(repository_url), quote=True),
+        countdown=f"<script>{script}</script>" if script else "",
     )
     destination = Path(destination)
     assets = destination / "assets"

@@ -138,24 +138,31 @@ def make_plan(config, games, now, previous, *, allow_new=True, visible_since=Non
         same_kickoff = previous_current["kickoffUtc"] == utc_text(current_game.kickoff)
         if prior_pack and (same_kickoff or (visible_since and current_game.due <= visible_since < current_game.kickoff)):
             live = prior_pack
-    upcoming = sorted(
+    next_game = min(
         (game for game in games if game.status == "scheduled" and game.kickoff and game.kickoff > now),
         key=lambda game: (game.kickoff, game.id),
+        default=None,
     )
-    if upcoming:
-        game = upcoming[0]
-        if live is None and game.due <= now:
-            if allow_new or (game.id == current_id and previous_current["kickoffUtc"] == utc_text(game.kickoff)):
-                live = game_pack(config, game, now, create=allow_new)
-        elif game.due > now:
-            next_due = game.due
+    if next_game:
+        if live is None and next_game.due <= now:
+            if allow_new or (next_game.id == current_id and previous_current["kickoffUtc"] == utc_text(next_game.kickoff)):
+                live = game_pack(config, next_game, now, create=allow_new)
+        elif next_game.due > now:
+            next_due = next_game.due
 
     manifest = {
         "schemaVersion": 1,
         "current": locator(live, config.base_path) if live else None,
         "history": [locator(item, config.base_path) if "cards" in item else item for item in history],
     }
-    return manifest, ([live] if live else []) + history, next_due
+    upcoming = None
+    if next_game and live is None:
+        upcoming = {
+            "matchup": next_game.matchup,
+            "kickoffUtc": utc_text(next_game.kickoff),
+            "dropUtc": utc_text(next_game.due),
+        }
+    return manifest, ([live] if live else []) + history, next_due, upcoming
 
 
 def file_hashes(directory):
@@ -170,7 +177,7 @@ def revision_for(hashes):
     return sha256(canonical.encode()).hexdigest()
 
 
-def stage(config, manifest, packs, previous_path, *, rebuild=False):
+def stage(config, manifest, packs, previous_path, *, upcoming=None, rebuild=False):
     from .render import prepare_site, render_pdf
 
     state = config.state
@@ -207,7 +214,7 @@ def stage(config, manifest, packs, previous_path, *, rebuild=False):
                 shutil.copyfile(cached_pdf, pdf_path)
         atomic_write(candidate / "api" / "v1" / "index.json", json_bytes(manifest))
         prepare_site(candidate, repository_url=config.repository_url, manifest=manifest,
-                     timezone=config.timezone, base_path=config.base_path, style=config.style)
+                     timezone=config.timezone, base_path=config.base_path, style=config.style, upcoming=upcoming)
         hashes = file_hashes(candidate)
         revision = revision_for(hashes)
         destination = output / revision
@@ -248,18 +255,21 @@ def reconcile(config, *, clock=lambda: datetime.now(UTC), publisher=None, refres
         previous = prior.get("manifest", EMPTY)
         previous_path = config.state / "releases" / prior["revision"] if prior else None
         visible_since = datetime.fromisoformat(prior["visibleSinceUtc"]) if prior.get("visibleSinceUtc") else None
-        manifest, packs, next_due = make_plan(config, games, now, previous, allow_new=allow_new,
-                                              visible_since=visible_since)
-        if not rebuild and manifest == previous and prior and previous_path.is_dir():
+        manifest, packs, next_due, upcoming = make_plan(config, games, now, previous, allow_new=allow_new,
+                                                        visible_since=visible_since)
+        unchanged = manifest == previous and upcoming == prior.get("upcoming")
+        if not rebuild and unchanged and prior and previous_path.is_dir():
             return prior, next_due
 
-        destination, hashes, revision = stage(config, manifest, packs, previous_path, rebuild=rebuild)
+        destination, hashes, revision = stage(config, manifest, packs, previous_path, upcoming=upcoming, rebuild=rebuild)
         current = manifest["current"]
         previous_id = previous["current"]["id"] if previous["current"] else None
         published_at = clock().astimezone(UTC)
         if current and current["id"] != previous_id and published_at >= datetime.fromisoformat(current["kickoffUtc"]):
             raise RuntimeError("Kickoff passed before the new pack could be published")
         receipt = {"revision": revision, "manifest": manifest}
+        if upcoming:
+            receipt["upcoming"] = upcoming
         if current:
             receipt["visibleSinceUtc"] = utc_text(visible_since if current["id"] == previous_id and visible_since else published_at)
         if publisher is not None:

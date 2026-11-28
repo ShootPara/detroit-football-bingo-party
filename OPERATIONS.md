@@ -6,7 +6,7 @@ The generator takes a reviewed local schedule file. Use a source you have permis
 
 Review fixtures when the season schedule is released, when a kickoff can move, and before the next due time. Record changes by replacing the local schedule file in one operation. Keep the private key and public ID stable if a date moves. Enter confirmed finals as completed, canceled games as canceled, and postponed games as postponed until a confirmed date is available. Add postseason games after the matchup and kickoff are confirmed, including the final game the featured city plays. Save new season schedules as they become available.
 
-The due time is kickoff UTC minus 47 hours. The reconciler catches up after a missed run if kickoff is still ahead. A newly premature pack is withdrawn until its revised due time. A completed game can move into history if its pack was previously published. The public history keeps the newest configured number of completed packs. The current download stays available during the game until the reviewed status changes.
+The due time is kickoff UTC minus 47 hours. The page shows the confirmed kickoff and counts down to that same due time until a pack is ready. The pack manifest retains its usual published-pack structure. The reconciler catches up after a missed run if kickoff is still ahead. A newly premature pack is withdrawn until its revised due time. A completed game can move into history if its pack was previously published. The public history keeps the newest configured number of completed packs. The current download stays available during the game until the reviewed status changes.
 
 ## Run on Windows
 
