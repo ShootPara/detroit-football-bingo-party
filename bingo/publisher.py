@@ -3,11 +3,27 @@
 from base64 import b64encode
 from hashlib import sha256
 import json
+import re
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .release import json_bytes
+
+
+# The existing edge inserts this browser-check script immediately before </body>.
+# Accept the exact page after removing only that bounded edge insertion.
+EDGE_SCRIPT = re.compile(rb"<script>\(function\(\)\{function c\(\)\{var b=a\.contentDocument[^<]*</script>(?=</body>)")
+
+
+def page_bytes(payload):
+    def edge_check(match):
+        script = match.group()
+        if b"__CF$cv$params" in script and b"/cdn-cgi/challenge-platform/scripts/jsd/main.js" in script:
+            return b""
+        return script
+
+    return EDGE_SCRIPT.sub(edge_check, payload, count=1)
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -69,7 +85,10 @@ class Publisher:
         for path, expected in hashes.items():
             url = self.prefix.rstrip("/") if path == "index.html" else self.prefix + path
             with self.request(url) as response:
-                if sha256(response.read()).hexdigest() != expected:
+                body = response.read()
+                if path == "index.html":
+                    body = page_bytes(body)
+                if sha256(body).hexdigest() != expected:
                     raise RuntimeError(f"Public file differs from the approved release: {path}")
         for path in retired:
             try:

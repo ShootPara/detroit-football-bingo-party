@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from bingo.config import Config
+from bingo.publisher import page_bytes
 from bingo.release import reconcile, revision_for
 from bingo.schedule import utc_text
 
@@ -164,6 +165,17 @@ class ReleaseTest(unittest.TestCase):
         self.assertIsNotNone(receipt["manifest"]["current"])
         self.assertEqual(transport.verified, 1)
         self.assertFalse((self.config.state / "pending.json").exists())
+
+    def test_edge_markup_normalization_is_narrow(self):
+        original = b"<body>Pack</body>"
+        payload = (
+            b"<script>(function(){function c(){var b=a.contentDocument;"
+            b"window.__CF$cv$params={};'/cdn-cgi/challenge-platform/scripts/jsd/main.js';})()</script>"
+        )
+        self.assertEqual(page_bytes(original.replace(b"</body>", payload + b"</body>")), original)
+        unknown = b"<body>Pack<script>window.changed=true</script></body>"
+        self.assertEqual(page_bytes(unknown), unknown)
+        self.assertEqual(page_bytes(b"<body>Changed</body>"), b"<body>Changed</body>")
 
     def test_revision_wire_format_is_order_independent(self):
         self.assertEqual(revision_for({"z": "one", "a": "two"}), revision_for({"a": "two", "z": "one"}))
