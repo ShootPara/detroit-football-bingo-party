@@ -6,6 +6,8 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 import tomllib
 
+from .catalog import PRESET_VERSION
+
 
 @dataclass(frozen=True)
 class Config:
@@ -14,7 +16,7 @@ class Config:
     repository_url: str
     city: str = "Detroit"
     timezone: str = "America/Detroit"
-    preset_version: str = "1"
+    preset_version: str = PRESET_VERSION
     keep: int = 2
     base_path: str = "/bingo/"
     weights: dict = field(default_factory=dict)
@@ -60,7 +62,7 @@ class Config:
             repository_url=data["site"]["repository_url"],
             city=settings.get("city", "Detroit"),
             timezone=timezone,
-            preset_version=str(settings.get("preset_version", "1")),
+            preset_version=str(settings.get("preset_version", PRESET_VERSION)),
             keep=keep,
             base_path=base,
             weights=weights,

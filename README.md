@@ -2,7 +2,7 @@
 
 Print one card per guest and watch the game together. Mark a square when its event is established or its running total is reached. Ignore plays overturned on review. The center is FREE. For entertainment only.
 
-The generator creates one pack of ten distinct Letter-size cards per confirmed matchup. Trifecta runs it 47 elapsed hours before kickoff. The public page serves prebuilt HTML, JSON, and PDFs. The edition uses a locally verified schedule and an editorial catalog of football events. It runs without accounts, provider keys, or a paid data plan.
+The generator creates one pack of ten distinct Letter-size cards per confirmed matchup. Trifecta runs it 47 elapsed hours before kickoff. The public page serves prebuilt HTML, JSON, and PDFs. The edition uses a locally verified schedule and an editorial catalog of trackable milestones, such as 60 passing yards for a team or three catches by one player. It runs without accounts, provider keys, or a paid data plan.
 
 [Public edition](https://slopcopy.com/bingo/)
 
@@ -26,7 +26,7 @@ The fixture time is during the test game's publication window. The second comman
 
 1. Copy config.example.toml and data/fixtures/schedule.json to your own working files. Point the config at your schedule and private runtime state. Set the featured city, allowed city labels, timezone, completed-pack count, and your repository URL.
 2. Give each confirmed game a stable private key and an unrelated public ID. Use an opaque g- identifier followed by twelve lowercase hex characters, or a neutral YYYY-MM-DD-game identifier that stays unchanged if kickoff moves. Supply an offset-qualified ISO timestamp for kickoffUtc. Stages are preseason, regular, and postseason. Status values are scheduled, in_progress, completed, postponed, canceled, and tbd. Use null for a TBD date. Include only the featured city's games.
-3. Change the preset weights or edit the reviewed event tiers and early-hit flags in bingo/catalog.py. The house catalog and validation enforce 24 unique families per card, at most 20 shared families per pair, at least 16 easy cells, at most two stretch cells, and at least eight plausible first-half cells. Early and easy marks are distributed across the grid. Use roughly 40 distinct families to give the search room. The checked-in catalog provides 42.
+3. Change the preset weights or edit the reviewed event tiers and early-hit flags in bingo/catalog.py. The house catalog and validation enforce 24 unique families per card, at most 20 shared families per pair, at least 16 easy cells, at most two stretch cells, and at least eight plausible first-half cells. Early and easy marks are distributed across the grid. Use roughly 40 distinct families to give the search room. Choose cumulative targets that guests can count or find in a live box score. The checked-in catalog provides 48 families.
 4. Set a title ending in “Bingo Party,” an art description, a palette, and a local RGB PNG in the style section. Rebuild and inspect the cards at full size before publishing. Follow the included notices for the fonts. Use art you have permission to redistribute.
 5. Configure the scheduler on the generation machine and point the host at the latest complete release directory. Review the [operations guide](OPERATIONS.md) for due-time handling, updates, and retirement.
 

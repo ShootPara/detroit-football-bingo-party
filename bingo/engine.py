@@ -9,7 +9,7 @@ from datetime import datetime
 from itertools import combinations
 from typing import Collection, Mapping, Sequence
 
-from .catalog import HOUSE_EVENTS, Event
+from .catalog import HOUSE_EVENTS, LEGACY_HOUSE_EVENTS, PRESET_VERSION, Event
 from .schedule import (
     CITY_LABELS,
     CONFIRMED_STATUSES,
@@ -34,7 +34,8 @@ TIERS = ("easy", "medium", "stretch")
 
 FREE = {"id": "free", "text": "FREE", "tier": "free"}
 PACK_FIELDS = {"schemaVersion", "id", "matchup", "kickoffUtc", "generatedAtUtc", "mode", "cards"}
-_EVENTS_BY_ID = {event.id: event for event in HOUSE_EVENTS}
+_EVENTS_BY_ID = {event.id: event for event in (*HOUSE_EVENTS, *LEGACY_HOUSE_EVENTS)}
+_LEGACY_IDS = {event.id for event in LEGACY_HOUSE_EVENTS}
 _LINES = (
     *(tuple(range(row * BOARD_WIDTH, (row + 1) * BOARD_WIDTH)) for row in range(BOARD_WIDTH)),
     *(tuple(range(column, BOARD_WIDTH ** 2, BOARD_WIDTH)) for column in range(BOARD_WIDTH)),
@@ -147,7 +148,7 @@ def build_pack(
     generated_at: datetime,
     *,
     city: str = "Detroit",
-    preset_version: str = "1",
+    preset_version: str = PRESET_VERSION,
     easy_weight: float = 10,
     medium_weight: float = 3,
     stretch_weight: float = 0.5,
@@ -226,6 +227,7 @@ def validate_pack(
     if not isinstance(cards, list) or len(cards) != CARD_COUNT:
         raise ValueError("expected ten cards")
     all_families: list[set[str]] = []
+    catalog_versions = set()
     for number, card in enumerate(cards, 1):
         if (
             not isinstance(card, dict)
@@ -246,12 +248,15 @@ def validate_pack(
             if event is None or cell != _event_cell(event, city, opponent):
                 raise ValueError(f"non-public or invalid square on card {number}")
             events.append(event)
+            catalog_versions.add(event.id in _LEGACY_IDS)
         families = {event.family for event in events}
         if len(families) != EVENTS_PER_CARD:
             raise ValueError(f"duplicate or nested family on card {number}")
         if not _valid_mix(events) or not _balanced_layout([*events[:FREE_INDEX], None, *events[FREE_INDEX:]]):
             raise ValueError(f"insufficient tier or first-half spread on card {number}")
         all_families.append(families)
+    if len(catalog_versions) != 1:
+        raise ValueError("saved cards mix milestone catalog versions")
     for first, second in combinations(all_families, 2):
         if len(first & second) > MAX_SHARED_FAMILIES:
             raise ValueError("card pair shares more than twenty event families")

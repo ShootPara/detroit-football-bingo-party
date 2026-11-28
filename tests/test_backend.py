@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
-from bingo.catalog import HOUSE_EVENTS
+from bingo.catalog import HOUSE_EVENTS, LEGACY_HOUSE_EVENTS
 from bingo.engine import FREE, build_pack, validate_pack
 from bingo.schedule import load_schedule, parse_schedule, parse_time, utc_text
 
@@ -77,7 +77,7 @@ class PackTests(unittest.TestCase):
         self.assertEqual(self.pack["cards"], changed["cards"])
         self.assertNotEqual(self.pack["kickoffUtc"], changed["kickoffUtc"])
         self.assertNotEqual(self.pack["generatedAtUtc"], changed["generatedAtUtc"])
-        self.assertNotEqual(self.pack["cards"], build_pack(self.game, self.game.due, preset_version="2")["cards"])
+        self.assertNotEqual(self.pack["cards"], build_pack(self.game, self.game.due, preset_version="custom")["cards"])
 
     def test_full_pack_tiers_spread_and_pairs(self):
         validate_pack(self.pack, game=self.game)
@@ -112,6 +112,21 @@ class PackTests(unittest.TestCase):
         overlap = [len(first & second) for first, second in combinations(all_families, 2)]
         self.assertEqual(45, len(overlap))
         self.assertLessEqual(max(overlap), 20)
+
+    def test_new_pack_uses_tracked_milestones_and_saved_packs_remain_valid(self):
+        current = [cell for card in self.pack["cards"] for cell in card["cells"] if cell != FREE]
+        self.assertTrue(all(cell["id"] in EVENTS for cell in current))
+        labels = {cell["text"] for cell in current}
+        self.assertIn("Detroit player makes 3 catches", labels)
+        self.assertIn("Detroit reaches 60 passing yds", labels)
+        self.assertTrue(all(any(char.isdigit() for char in label) for label in labels))
+        self.assertFalse(any("punt" in label.lower() for label in labels))
+        with patch("bingo.engine.HOUSE_EVENTS", LEGACY_HOUSE_EVENTS):
+            previous = build_pack(self.game, self.game.due, preset_version="1")
+        validate_pack(previous, game=self.game)
+        previous["cards"][0]["cells"] = self.pack["cards"][0]["cells"]
+        with self.assertRaisesRegex(ValueError, "mix milestone catalog versions"):
+            validate_pack(previous, game=self.game)
 
     def test_28_family_fixture_rejects_before_search(self):
         data = json.loads((FIXTURES / "28-families.json").read_text(encoding="utf-8-sig"))
