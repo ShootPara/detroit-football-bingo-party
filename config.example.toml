@@ -1,0 +1,30 @@
+[paths]
+schedule = "data/fixtures/schedule.json"
+state = ".state/demo"
+
+[game]
+city = "Detroit"
+timezone = "America/Detroit"
+preset_version = "1"
+keep_completed = 2
+# allowed_cities = ["Detroit", "Chicago", "Atlanta"]
+
+[weights]
+easy_weight = 10.0
+medium_weight = 3.0
+stretch_weight = 0.5
+
+[site]
+repository_url = "https://github.com/ShootPara/detroit-football-bingo-party"
+base_path = "/bingo/"
+
+# Optional house palette and illustrated header for a clone:
+# [style]
+# art = "media/game-header.png"
+#
+# [style.palette]
+# ink = "#0b314a"
+# blue = "#0076b6"
+# easy = "#f4faff"
+# medium = "#e0f1fa"
+# stretch = "#c9e4f3"

@@ -1,0 +1,277 @@
+"""Reconcile confirmed games into one immutable static release."""
+
+from contextlib import contextmanager
+from datetime import UTC, datetime
+from hashlib import sha256
+from pathlib import Path
+from tempfile import NamedTemporaryFile, TemporaryDirectory
+import logging
+import json
+import os
+import shutil
+
+from .engine import build_pack, validate_pack
+from .schedule import load_schedule, utc_text
+
+
+LOG = logging.getLogger(__name__)
+EMPTY = {"schemaVersion": 1, "current": None, "history": []}
+
+
+class BusyReconciliation(RuntimeError):
+    pass
+
+
+def json_bytes(value):
+    return (json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode()
+
+
+def read_json(path, default=None):
+    try:
+        return json.loads(path.read_bytes())
+    except FileNotFoundError:
+        return default
+
+
+def atomic_write(path, payload):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=path.parent, delete=False) as file:
+        pending = Path(file.name)
+        try:
+            file.write(payload)
+            file.flush()
+            os.fsync(file.fileno())
+        except BaseException:
+            file.close()
+            pending.unlink(missing_ok=True)
+            raise
+    try:
+        os.replace(pending, path)
+    finally:
+        pending.unlink(missing_ok=True)
+
+
+@contextmanager
+def state_lock(state):
+    state.mkdir(parents=True, exist_ok=True)
+    with (state / "reconcile.lock").open("a+b") as file:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                file.seek(0)
+                msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as error:
+            raise BusyReconciliation("A reconciliation is already running") from error
+        yield
+
+
+def schedule_games(config):
+    settings = {"city": config.city}
+    if config.allowed_cities is not None:
+        settings["allowed_cities"] = config.allowed_cities
+    return load_schedule(config.schedule, **settings)
+
+
+def cache_key(game):
+    return sha256(game.key.encode()).hexdigest()
+
+
+def game_pack(config, game, now, *, create):
+    city_settings = {"allowed_cities": config.allowed_cities} if config.allowed_cities else {}
+    path = config.state / "games" / f"{cache_key(game)}.json"
+    pack = read_json(path)
+    if pack is None:
+        if not create:
+            return None
+        pack = build_pack(game, now, city=config.city, preset_version=config.preset_version, **config.weights, **city_settings)
+        validate_pack(pack, game=game, city=config.city, **city_settings)
+        atomic_write(path, json_bytes(pack))
+        delay = int((now - game.due).total_seconds())
+        LOG.info("game=%s due=%s source=house result=validated delay_seconds=%s", game.key, utc_text(game.due), delay)
+        return pack
+    if pack["id"] != game.id:
+        raise ValueError("The public ID for a saved game changed")
+    pack = {**pack, "kickoffUtc": utc_text(game.kickoff), "matchup": game.matchup}
+    validate_pack(pack, game=game, city=config.city, **city_settings)
+    return pack
+
+
+def locator(pack, base):
+    id_ = pack["id"]
+    return {
+        "id": id_,
+        "matchup": pack["matchup"],
+        "kickoffUtc": pack["kickoffUtc"],
+        "jsonUrl": f"{base}api/v1/games/{id_}.json",
+        "pdfUrl": f"{base}packs/{id_}.pdf",
+    }
+
+
+def make_plan(config, games, now, previous, *, allow_new=True, visible_since=None):
+    previous_current = previous["current"]
+    previous_history = {item["id"]: item for item in previous["history"]}
+    current_id = previous_current["id"] if previous_current else None
+    previous_ids = previous_history.keys() | ({current_id} if current_id else set())
+    known = {game.id: game for game in games}
+
+    history = []
+    for game in games:
+        if game.status == "completed" and game.kickoff and game.kickoff <= now and game.id in previous_ids:
+            pack = game_pack(config, game, now, create=False)
+            if pack is not None:
+                history.append(pack)
+    # A source may roll into the next season and omit previously verified finals.
+    # Keep those finals from the last release; cancellations must be explicit.
+    for id_ in previous_history.keys() - known.keys():
+        history.append(previous_history[id_])
+    history.sort(key=lambda item: (item["kickoffUtc"], item["id"]), reverse=True)
+    history = history[:config.keep]
+
+    live = None
+    next_due = None
+    current_game = known.get(current_id)
+    if current_game and current_game.status in {"scheduled", "in_progress"} and current_game.kickoff <= now:
+        prior_pack = game_pack(config, current_game, now, create=False)
+        same_kickoff = previous_current["kickoffUtc"] == utc_text(current_game.kickoff)
+        if prior_pack and (same_kickoff or (visible_since and current_game.due <= visible_since < current_game.kickoff)):
+            live = prior_pack
+    upcoming = sorted(
+        (game for game in games if game.status == "scheduled" and game.kickoff and game.kickoff > now),
+        key=lambda game: (game.kickoff, game.id),
+    )
+    if upcoming:
+        game = upcoming[0]
+        if live is None and game.due <= now:
+            if allow_new or (game.id == current_id and previous_current["kickoffUtc"] == utc_text(game.kickoff)):
+                live = game_pack(config, game, now, create=allow_new)
+        elif game.due > now:
+            next_due = game.due
+
+    manifest = {
+        "schemaVersion": 1,
+        "current": locator(live, config.base_path) if live else None,
+        "history": [locator(item, config.base_path) if "cards" in item else item for item in history],
+    }
+    return manifest, ([live] if live else []) + history, next_due
+
+
+def file_hashes(directory):
+    return {
+        file.relative_to(directory).as_posix(): sha256(file.read_bytes()).hexdigest()
+        for file in sorted(directory.rglob("*")) if file.is_file()
+    }
+
+
+def revision_for(hashes):
+    canonical = "".join(f"{key}:{hashes[key]}\n" for key in sorted(hashes))
+    return sha256(canonical.encode()).hexdigest()
+
+
+def stage(config, manifest, packs, previous_path, *, rebuild=False):
+    from .render import prepare_site, render_pdf
+
+    state = config.state
+    output = state / "releases"
+    output.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix="stage-", dir=state) as temp:
+        candidate = Path(temp) / "bundle"
+        candidate.mkdir()
+        for pack in packs:
+            id_ = pack["id"]
+            json_path = candidate / "api" / "v1" / "games" / f"{id_}.json"
+            pdf_path = candidate / "packs" / f"{id_}.pdf"
+            pdf_path.parent.mkdir(parents=True, exist_ok=True)
+            if "cards" not in pack:
+                if previous_path is None:
+                    raise ValueError("A retained pack is missing its last release")
+                json_path.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(previous_path / json_path.relative_to(candidate), json_path)
+                shutil.copyfile(previous_path / pdf_path.relative_to(candidate), pdf_path)
+                continue
+            payload = json_bytes(pack)
+            atomic_write(json_path, payload)
+            cache = state / "pdf"
+            cache.mkdir(exist_ok=True)
+            style = dict(config.style)
+            if "art" in style:
+                style["art"] = sha256(Path(style["art"]).read_bytes()).hexdigest()
+            style_key = json_bytes({"style": style, "timezone": config.timezone})
+            cached_pdf = cache / f"{sha256(payload + style_key).hexdigest()}.pdf"
+            if rebuild or not cached_pdf.exists():
+                render_pdf(pack, pdf_path, timezone=config.timezone, style=config.style)
+                atomic_write(cached_pdf, pdf_path.read_bytes())
+            else:
+                shutil.copyfile(cached_pdf, pdf_path)
+        atomic_write(candidate / "api" / "v1" / "index.json", json_bytes(manifest))
+        prepare_site(candidate, repository_url=config.repository_url, manifest=manifest,
+                     timezone=config.timezone, base_path=config.base_path, style=config.style)
+        hashes = file_hashes(candidate)
+        revision = revision_for(hashes)
+        destination = output / revision
+        if not destination.exists():
+            candidate.rename(destination)
+        elif file_hashes(destination) != hashes:
+            raise ValueError("The immutable release was modified")
+    return destination, hashes, revision
+
+
+def reconcile(config, *, clock=lambda: datetime.now(UTC), publisher=None, refresh=None, rebuild=False):
+    """Return the acknowledged snapshot and the next one-shot due time."""
+    with state_lock(config.state):
+        now = clock().astimezone(UTC)
+        allow_new = True
+        if refresh is not None:
+            allow_new = refresh(config, now)
+        games = schedule_games(config)
+        active = config.state / "active.json"
+        prior = read_json(active, {})
+        pending = config.state / "pending.json"
+        delivery = read_json(pending)
+        if publisher is not None and delivery:
+            remote = publisher.revision()
+            candidate = delivery["receipt"]
+            if remote == candidate["revision"]:
+                bundle = config.state / "releases" / candidate["revision"]
+                hashes = file_hashes(bundle)
+                if revision_for(hashes) != candidate["revision"]:
+                    raise RuntimeError("Unacknowledged publication bundle is missing or altered")
+                publisher.verify(hashes, retired=delivery["retired"])
+                atomic_write(active, json_bytes(candidate))
+                prior = candidate
+                LOG.info("release=%s result=recovered_by_readback", remote)
+            elif remote != delivery["baseRevision"]:
+                raise RuntimeError("Unacknowledged publication no longer matches either known revision")
+            pending.unlink(missing_ok=True)
+        previous = prior.get("manifest", EMPTY)
+        previous_path = config.state / "releases" / prior["revision"] if prior else None
+        visible_since = datetime.fromisoformat(prior["visibleSinceUtc"]) if prior.get("visibleSinceUtc") else None
+        manifest, packs, next_due = make_plan(config, games, now, previous, allow_new=allow_new,
+                                              visible_since=visible_since)
+        if not rebuild and manifest == previous and prior and previous_path.is_dir():
+            return prior, next_due
+
+        destination, hashes, revision = stage(config, manifest, packs, previous_path, rebuild=rebuild)
+        current = manifest["current"]
+        previous_id = previous["current"]["id"] if previous["current"] else None
+        published_at = clock().astimezone(UTC)
+        if current and current["id"] != previous_id and published_at >= datetime.fromisoformat(current["kickoffUtc"]):
+            raise RuntimeError("Kickoff passed before the new pack could be published")
+        receipt = {"revision": revision, "manifest": manifest}
+        if current:
+            receipt["visibleSinceUtc"] = utc_text(visible_since if current["id"] == previous_id and visible_since else published_at)
+        if publisher is not None:
+            retired = sorted(
+                item[key] for item in [previous["current"], *previous["history"]] if item
+                for key in ("jsonUrl", "pdfUrl") if item[key].removeprefix(config.base_path) not in hashes
+            )
+            base_revision = prior.get("revision")
+            atomic_write(pending, json_bytes({"receipt": receipt, "baseRevision": base_revision, "retired": retired}))
+            publisher.publish(destination, hashes, revision, base_revision=base_revision, retired=retired)
+        atomic_write(active, json_bytes(receipt))
+        if publisher is not None:
+            pending.unlink(missing_ok=True)
+        LOG.info("release=%s current=%s history=%s", revision, current["id"] if current else None, len(manifest["history"]))
+        return receipt, next_due

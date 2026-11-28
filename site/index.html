@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Download a free printable party pack of ten football bingo cards for game day.">
+  <title>$title</title>
+  <link rel="icon" type="image/svg+xml" href="${base}assets/football-bingo-mark.svg">
+  <link rel="stylesheet" href="${base}assets/bingo.css">
+</head>
+<body>
+  <main class="wrap">
+    <div class="mast">
+      <img src="${base}assets/football-bingo-mark.svg" width="34" height="34" alt="">
+      <span>$title</span>
+    </div>
+    <header class="hero">
+      <div class="intro">
+        <p class="eyebrow">The game-day print edition</p>
+        <h1>$title_first <span>Bingo Party</span></h1>
+        <p>Print a card. Watch the game. Mark what happens.</p>
+      </div>
+      <div class="art">
+        <img src="${base}assets/bingo-art.webp" alt="$art_alt" fetchpriority="high">
+      </div>
+    </header>
+    <section class="ticket" aria-label="Featured pack">
+      $current
+    </section>
+    <div class="below">
+      $history
+      <section class="build">
+        <h2 class="subh">How it was made</h2>
+        <p>Trifecta schedules each pack locally, validates the game data, and renders the same cards as a PDF. Both files are served as static downloads.</p>
+        <a href="$repository">Build your own on GitHub <span aria-hidden="true">↗</span></a>
+      </section>
+    </div>
+    <footer>For entertainment only.</footer>
+  </main>
+</body>
+</html>

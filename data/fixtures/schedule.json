@@ -1,0 +1,13 @@
+{
+  "games": [
+    {
+      "key": "fixture-opener",
+      "id": "2030-09-08-game",
+      "stage": "regular",
+      "status": "scheduled",
+      "away": "Chicago",
+      "home": "Detroit",
+      "kickoffUtc": "2030-09-08T17:00:00Z"
+    }
+  ]
+}
