@@ -10,13 +10,13 @@ The due time is kickoff UTC minus 47 hours. The reconciler catches up after a mi
 
 ## Run on Windows
 
-Test using the offline example first. Create a production copy of the configuration with paths for the private schedule and runtime state. Confirm that the intended task account can read these paths and run the exact Python interpreter. Register the jobs with PowerShell.
+Test using the offline example first. Create a production copy of the configuration with paths for the private schedule and runtime state. Confirm that the intended task account can read these paths and run the exact Python interpreter. Register the jobs from an elevated PowerShell window. The tasks themselves run with limited rights.
 
 ```powershell
 .\scripts\Install-BingoTask.ps1 -ConfigPath C:\BingoRuntime\config.toml -Python "C:\Bingo\.venv\Scripts\python.exe"
 ```
 
-Use the actual interpreter path as one quoted argument. The reconciliation task starts at boot and repeats every five minutes. It arms a separate one-shot trigger for the next eligible window. Inspect the due task's UTC StartBoundary and the recent task result. The wrapper sends diagnostics to reconcile.log next to the configured TOML file. Leave the machine clock synchronized.
+Use the actual interpreter path as one quoted argument. The reconciliation task starts at boot and repeats every five minutes. It arms a separate one-shot trigger for the next eligible window. The installer grants the limited task account access to update that due task. Inspect the due task's UTC StartBoundary and the recent task result. The wrapper sends diagnostics to reconcile.log next to the configured TOML file. Leave the machine clock synchronized.
 
 Use reconcile on its own for an immediate local run. Use reconcile --rebuild after intentional template or art changes. Time overrides are available with offline fixture configs.
 

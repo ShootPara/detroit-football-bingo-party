@@ -22,21 +22,26 @@ try {
         exit $code
     }
     $receipt = ($result -join [Environment]::NewLine) | ConvertFrom-Json
-    $task = Get-ScheduledTask -TaskName $DueTask -ErrorAction SilentlyContinue
-    $existing = $task.Triggers | Select-Object -First 1
+    $scheduler = New-Object -ComObject 'Schedule.Service'
+    $scheduler.Connect()
+    $folder = $scheduler.GetFolder('\')
+    $task = $folder.GetTask($DueTask)
+    $definition = $task.Definition
+    $trigger = $definition.Triggers.Item(1)
     if ($receipt.nextDueUtc) {
         $target = [DateTimeOffset]::Parse($receipt.nextDueUtc)
         if ($target -le [DateTimeOffset]::UtcNow) { exit 0 }
-        if (-not $existing -or [DateTimeOffset]::Parse($existing.StartBoundary) -ne $target) {
-            $trigger = New-ScheduledTaskTrigger -Once -At $target.LocalDateTime
+        if ([DateTimeOffset]::Parse($trigger.StartBoundary) -ne $target -or -not $task.Enabled) {
             $trigger.StartBoundary = $target.UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ssZ')
-            Set-ScheduledTask -TaskName $DueTask -Trigger $trigger | Out-Null
-        }
-        $task = Get-ScheduledTask -TaskName $DueTask
-        if ($task.State -eq 'Disabled') { Enable-ScheduledTask -TaskName $DueTask | Out-Null }
-    } elseif ($task -and $task.State -notin @('Disabled', 'Running')) {
-        Disable-ScheduledTask -TaskName $DueTask | Out-Null
-    }
+            $definition.Settings.Enabled = $true
+        } else { exit 0 }
+    } elseif ($task.Enabled -and $task.State -ne 4) {
+        $definition.Settings.Enabled = $false
+    } else { exit 0 }
+    # Update just the due task. Preserve its principal and existing descriptor.
+    $updateWithoutAclChange = 0x04 -bor 0x10
+    $logonS4U = 2
+    $folder.RegisterTaskDefinition($DueTask, $definition, $updateWithoutAclChange, $definition.Principal.UserId, $null, $logonS4U, $null) | Out-Null
 } catch {
     Add-Content -LiteralPath $log -Value "$(Get-Date -Format o) $($_.Exception.Message)"
     exit 1
