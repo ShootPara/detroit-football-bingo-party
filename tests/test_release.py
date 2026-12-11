@@ -135,6 +135,49 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual((revised["cards"], revised["generatedAtUtc"]), (old["cards"], old["generatedAtUtc"]))
         self.assertEqual(revised["kickoffUtc"], utc_text(moved))
 
+    def test_next_drop_archives_stale_prior_packs_and_keeps_only_two(self):
+        first, _ = self.run_at(FIRST_KICKOFF - DUE)
+        second_due = FIRST_KICKOFF + INTERVAL - DUE
+        self.rows[0]["status"] = "in_progress"
+        self.save_schedule()
+        before, due = self.run_at(second_due - timedelta(seconds=1))
+        self.assertEqual(before, first)
+        self.assertEqual(due, second_due)
+
+        for index in range(1, len(self.rows)):
+            drop = FIRST_KICKOFF + index * INTERVAL - DUE
+            receipt, _ = self.run_at(drop)
+            manifest = receipt["manifest"]
+            self.assertEqual(manifest["current"]["id"], self.rows[index]["id"])
+            self.assertEqual(
+                [item["id"] for item in manifest["history"]],
+                [row["id"] for row in reversed(self.rows[max(0, index - 2):index])],
+            )
+            self.assertEqual(self.run_at(drop + timedelta(minutes=5))[0], receipt)
+
+        retired = self.rows[0]["id"]
+        self.assertFalse((self.bundle(receipt) / "packs" / f"{retired}.pdf").exists())
+        self.assertEqual(self.render.call_count, len(self.rows))
+
+    def test_pending_next_drop_still_keeps_previous_pack_downloadable(self):
+        first, _ = self.run_at(FIRST_KICKOFF - DUE)
+        fixture = self.config.line_fixture.read_bytes()
+        self.config.line_fixture.write_text('{"games":[]}')
+        second_due = FIRST_KICKOFF + INTERVAL - DUE
+        pending, _ = self.run_at(second_due)
+        self.assertIsNone(pending["manifest"]["current"])
+        self.assertEqual(pending["manifest"]["history"], [first["manifest"]["current"]])
+        prior_pdf = first["manifest"]["current"]["pdfUrl"].removeprefix("/bingo/")
+        self.assertEqual(
+            (self.bundle(pending) / prior_pdf).read_bytes(),
+            (self.bundle(first) / prior_pdf).read_bytes(),
+        )
+        self.assertEqual(pending["upcoming"]["dropUtc"], utc_text(second_due))
+        self.config.line_fixture.write_bytes(fixture)
+        ready, _ = self.run_at(second_due + timedelta(minutes=5))
+        self.assertEqual(ready["manifest"]["current"]["id"], self.rows[1]["id"])
+        self.assertEqual(ready["manifest"]["history"], pending["manifest"]["history"])
+
     def test_during_game_and_two_archives_then_retirement(self):
         receipts = []
         for index, row in enumerate(self.rows):

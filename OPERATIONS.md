@@ -1,12 +1,12 @@
 # Scheduling and publishing
 
-The generator takes a reviewed local schedule file. Use a source you have permission to use and verify each kickoff and final status. Keep the runtime config, the publisher credential, and the runtime directory outside a public checkout.
+The generator takes a reviewed local schedule file. Use a source you have permission to use and verify each kickoff and schedule change. Keep the runtime config, the publisher credential, and the runtime directory outside a public checkout.
 
 ## Schedule maintenance
 
-Review fixtures when the season schedule is released, when a kickoff can move, and before the next due time. Record changes by replacing the local schedule file in one operation. Keep the private key and public ID stable if a date moves. Enter confirmed finals as completed, canceled games as canceled, and postponed games as postponed until a confirmed date is available. Add postseason games after the matchup and kickoff are confirmed, including the final game the featured city plays. Save new season schedules as they become available.
+Review fixtures when the season schedule is released, when a kickoff can move, and before the next due time. Record changes by replacing the local schedule file in one operation. Keep the private key and public ID stable if a date moves. Record confirmed finals to move packs into history sooner. Mark cancellations and postponements when confirmed. Add postseason games after the matchup and kickoff are confirmed, including the final game the featured city plays. Save new season schedules as they become available.
 
-The due time is kickoff UTC minus 47 hours. The page shows the confirmed kickoff and counts down to that same due time until a pack is ready. The pack manifest retains its usual published-pack structure. The reconciler catches up after a missed run if kickoff is still ahead. A newly premature pack is withdrawn until its revised due time. A completed game can move into history if its pack was previously published. The public history keeps the newest configured number of completed packs. The current download stays available during the game until the reviewed status changes.
+The due time is kickoff UTC minus 47 hours. The page shows the confirmed kickoff and counts down to that same due time until a pack is ready. The pack manifest retains its usual published-pack structure. The reconciler catches up after a missed run if kickoff is still ahead. A newly premature pack is withdrawn until its revised due time. A published pack can move into history as soon as its game is marked complete. If the status is still scheduled or in progress after kickoff, the pack remains available and moves into history automatically when the next game's publication window opens. The next drop proceeds independently, and its page can show it as pending while the past pack remains downloadable. The public history keeps the newest configured number of past packs.
 
 ## Run on Windows
 

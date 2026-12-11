@@ -12,7 +12,7 @@ import shutil
 
 from .catalog import Event
 from .engine import validate_pack
-from .schedule import load_schedule, utc_text
+from .schedule import CONFIRMED_STATUSES, load_schedule, utc_text
 
 
 LOG = logging.getLogger(__name__)
@@ -133,21 +133,31 @@ def make_plan(config, games, now, previous, *, allow_new=True, visible_since=Non
     previous_ids = previous_history.keys() | ({current_id} if current_id else set())
     known = {game.id: game for game in games}
 
+    next_game = min(
+        (game for game in games if game.status == "scheduled" and game.kickoff and game.kickoff > now),
+        key=lambda game: (game.kickoff, game.id),
+        default=None,
+    )
+    next_due = next_game.due if next_game and next_game.due > now else None
+    next_window_open = next_game is not None and next_due is None
+
     history = []
     for game in games:
-        if game.status == "completed" and game.kickoff and game.kickoff <= now and game.id in previous_ids:
-            pack = game_pack(config, game, now, create=False)
-            if pack is not None:
-                history.append(pack)
-    # A source may roll into the next season and omit previously verified finals.
-    # Keep those finals from the last release; cancellations must be explicit.
+        if (game.id not in previous_ids or game.status not in CONFIRMED_STATUSES
+                or not game.kickoff or game.kickoff > now):
+            continue
+        archived_kickoff = previous_history.get(game.id, {}).get("kickoffUtc")
+        if game.status != "completed" and archived_kickoff != utc_text(game.kickoff):
+            continue
+        pack = game_pack(config, game, now, create=False)
+        if pack is not None:
+            history.append(pack)
+    # A source may roll into the next season and omit previously published games.
+    # Keep those archives from the last release; cancellations must be explicit.
     for id_ in previous_history.keys() - known.keys():
         history.append(previous_history[id_])
-    history.sort(key=lambda item: (item["kickoffUtc"], item["id"]), reverse=True)
-    history = history[:config.keep]
 
     live = None
-    next_due = None
     current_game = known.get(current_id)
     if current_game:
         # Preserve an acknowledged legacy pack across withdrawal and reissue
@@ -160,18 +170,17 @@ def make_plan(config, games, now, previous, *, allow_new=True, visible_since=Non
         prior_pack = game_pack(config, current_game, now, create=False)
         same_kickoff = previous_current["kickoffUtc"] == utc_text(current_game.kickoff)
         if prior_pack and (same_kickoff or (visible_since and current_game.due <= visible_since < current_game.kickoff)):
-            live = prior_pack
-    next_game = min(
-        (game for game in games if game.status == "scheduled" and game.kickoff and game.kickoff > now),
-        key=lambda game: (game.kickoff, game.id),
-        default=None,
-    )
-    if next_game:
-        if live is None and next_game.due <= now:
-            if allow_new or (next_game.id == current_id and previous_current["kickoffUtc"] == utc_text(next_game.kickoff)):
-                live = game_pack(config, next_game, now, create=allow_new)
-        elif next_game.due > now:
-            next_due = next_game.due
+            # The next game's publishing window can open before the schedule records a final.
+            if next_window_open:
+                history.append(prior_pack)
+            else:
+                live = prior_pack
+    if next_window_open:
+        if allow_new or (next_game.id == current_id and previous_current["kickoffUtc"] == utc_text(next_game.kickoff)):
+            live = game_pack(config, next_game, now, create=allow_new)
+
+    history.sort(key=lambda item: (item["kickoffUtc"], item["id"]), reverse=True)
+    history = history[:config.keep]
 
     manifest = {
         "schemaVersion": 1,
